@@ -123,8 +123,8 @@ export async function fetchSettings() {
     return {
       orgName: 'Swayamkrushi',
       tagline: 'A Haven for the Mentally Challenged Since 1987',
-      phone1: '+91 9704245454',
-      phone2: '+91 9963766729',
+      phone1: '9100106454',
+      phone2: '9493155401',
       email: 'swayamkrushimk@gmail.com',
       address: 'Survey No.687, 688, Jawaharnagar Village, Chennapur, Shamirpet Mandal, Secunderabad, Telangana.',
       regNo: 'Registered under Societies Registration Act & National Trust Act',
