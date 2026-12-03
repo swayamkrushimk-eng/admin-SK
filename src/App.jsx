@@ -78,6 +78,11 @@ import {
   createEventImage,
   updateEventImage,
   deleteEventImage,
+  fetchAnnouncements,
+  createAnnouncement,
+  updateAnnouncement,
+  deleteAnnouncement,
+  moveAnnouncementToEvents,
   fetchFaqs,
   createFaq,
   updateFaq,
@@ -1102,6 +1107,7 @@ export default function App() {
   const [accolades, setAccolades] = useState({ featured: null, timeline: [] })
   const [certificates, setCertificates] = useState([])
   const [eventImages, setEventImages] = useState([])
+  const [announcements, setAnnouncements] = useState([])
   const [faqs, setFaqs] = useState([])
   const [inquiries, setInquiries] = useState([])
   const [subscribers, setSubscribers] = useState([])
@@ -1239,6 +1245,16 @@ export default function App() {
   })
   const [editingEvent, setEditingEvent] = useState(null)
   const [eventUploadProgress, setEventUploadProgress] = useState('')
+
+  const [announcementForm, setAnnouncementForm] = useState({
+    title: '',
+    description: '',
+    images: []
+  })
+  const [editingAnnouncement, setEditingAnnouncement] = useState(null)
+  const [showAnnouncementModal, setShowAnnouncementModal] = useState(false)
+  const [announcementUploadProgress, setAnnouncementUploadProgress] = useState('')
+  const [justMovedEventId, setJustMovedEventId] = useState(null)
 
   const [editingFaq, setEditingFaq] = useState(null)
   const [faqForm, setFaqForm] = useState({
@@ -1404,6 +1420,7 @@ export default function App() {
         inqData,
         certsData,
         eventsData,
+        announcementsData,
         subsData,
         campData,
         insidersData,
@@ -1419,6 +1436,7 @@ export default function App() {
         fetchInquiries(),
         fetchCertificates(),
         fetchEventImages(),
+        fetchAnnouncements(),
         fetchSubscribers(),
         fetchCampaigns(),
         fetchInsiders(),
@@ -1443,6 +1461,9 @@ export default function App() {
       }
       if (Array.isArray(eventsData)) {
         setEventImages(eventsData)
+      }
+      if (Array.isArray(announcementsData)) {
+        setAnnouncements(announcementsData)
       }
       if (faqsData) setFaqs(faqsData)
       if (inqData) setInquiries(inqData)
@@ -2912,6 +2933,130 @@ export default function App() {
     }
   }
 
+  // ─── ANNOUNCEMENT ACTIONS ───────────────────────────────────────────────
+  const blankAnnouncementForm = () => ({
+    title: '',
+    description: '',
+    images: []
+  })
+
+  const handleAnnouncementImageUpload = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
+    setUploadingImage(true)
+    const uploaded = []
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        setAnnouncementUploadProgress(`Uploading ${i + 1} of ${files.length}…`)
+        const url = await uploadImage(files[i])
+        uploaded.push(url)
+      }
+      setAnnouncementForm((prev) => ({
+        ...prev,
+        images: [...(prev.images || []), ...uploaded]
+      }))
+      showNotification(`${uploaded.length} image${uploaded.length === 1 ? '' : 's'} uploaded`)
+    } catch (err) {
+      showNotification('Upload failed: ' + err.message, 'error')
+    } finally {
+      setUploadingImage(false)
+      setAnnouncementUploadProgress('')
+      e.target.value = ''
+    }
+  }
+
+  const handleRemoveAnnouncementImage = (index) => {
+    setAnnouncementForm((prev) => ({
+      ...prev,
+      images: (prev.images || []).filter((_, i) => i !== index)
+    }))
+  }
+
+  const openNewAnnouncementModal = () => {
+    setEditingAnnouncement(null)
+    setAnnouncementForm(blankAnnouncementForm())
+    setShowAnnouncementModal(true)
+  }
+
+  const openEditAnnouncementModal = (item) => {
+    setEditingAnnouncement(item)
+    setAnnouncementForm({
+      title: item.title || '',
+      description: item.description || '',
+      images: Array.isArray(item.images) ? item.images : []
+    })
+    setShowAnnouncementModal(true)
+  }
+
+  const handleSaveAnnouncement = async (e) => {
+    e.preventDefault()
+    const title = (announcementForm.title || '').trim()
+    const description = (announcementForm.description || '').trim()
+    const images = announcementForm.images || []
+    if (!title) {
+      showNotification('Please enter an announcement title', 'error')
+      return
+    }
+    if (!description) {
+      showNotification('Please enter an announcement description', 'error')
+      return
+    }
+    if (!images.length) {
+      showNotification('Please upload at least one image', 'error')
+      return
+    }
+    try {
+      const payload = { title, description, images }
+      if (editingAnnouncement?._id || editingAnnouncement?.id) {
+        const updated = await updateAnnouncement(editingAnnouncement._id || editingAnnouncement.id, payload)
+        setAnnouncements((prev) =>
+          prev.map((item) => (item._id === updated._id || item.id === updated._id ? updated : item))
+        )
+        showNotification('Announcement updated')
+      } else {
+        const created = await createAnnouncement(payload)
+        setAnnouncements((prev) => [created, ...prev])
+        showNotification('Announcement added')
+      }
+      setShowAnnouncementModal(false)
+      setEditingAnnouncement(null)
+      setAnnouncementForm(blankAnnouncementForm())
+    } catch (err) {
+      showNotification('Failed to save announcement: ' + err.message, 'error')
+    }
+  }
+
+  const handleDeleteAnnouncement = async (id, title) => {
+    if (!window.confirm(`Delete the announcement "${title || 'this announcement'}"?`)) return
+    try {
+      await deleteAnnouncement(id)
+      showNotification('Announcement deleted')
+      setAnnouncements((prev) => prev.filter((item) => item._id !== id && item.id !== id))
+    } catch (err) {
+      showNotification('Failed to delete announcement: ' + err.message, 'error')
+    }
+  }
+
+  const handleMoveAnnouncementToEvents = async (item) => {
+    const id = item._id || item.id
+    try {
+      const res = await moveAnnouncementToEvents(id)
+      const movedId = res?.event?._id || res?.event?.id
+      setAnnouncements((prev) =>
+        prev.map((entry) => (entry._id === id || entry.id === id ? res.announcement : entry))
+      )
+      const refreshedEvents = await fetchEventImages()
+      if (Array.isArray(refreshedEvents)) {
+        setEventImages(refreshedEvents)
+      }
+      setJustMovedEventId(movedId || null)
+      showNotification(`"${item.title}" moved to events`)
+      setActiveTab('events')
+    } catch (err) {
+      showNotification('Failed to move to events: ' + err.message, 'error')
+    }
+  }
+
   // ─── FAQ ACTIONS ────────────────────────────────────────────────────────
   const openNewFaqModal = () => {
     setEditingFaq(null)
@@ -3430,6 +3575,14 @@ export default function App() {
             >
               <Images size={18} className="admin-nav-icon" />
               <span>Event Gallery ({eventImages.length})</span>
+            </button>
+
+            <button
+              className={`admin-nav-item ${activeTab === 'announcements' ? 'active' : ''}`}
+              onClick={() => setActiveTab('announcements')}
+            >
+              <Radio size={18} className="admin-nav-icon" />
+              <span>Announcements ({announcements.length})</span>
             </button>
 
             <button
@@ -5543,11 +5696,17 @@ export default function App() {
                 <div className="admin-event-list">
                   {eventImages.map((item) => {
                     const media = getEventMedia(item)
+                    const isJustMoved = justMovedEventId && (item._id === justMovedEventId || item.id === justMovedEventId)
                     return (
-                      <div key={item._id || item.id} className="admin-event-album">
+                      <div
+                        key={item._id || item.id}
+                        className="admin-event-album"
+                        style={isJustMoved ? { outline: '3px solid #b91c1c', outlineOffset: '2px' } : undefined}
+                      >
                         <div className="admin-event-album-head">
                           <div>
                             <h4 className="admin-media-title">{item.title || 'Untitled event'}</h4>
+                            {isJustMoved && <span className="admin-tag">Just moved from announcements — at the top</span>}
                             {item.caption && (
                               <p style={{ fontSize: '13px', color: '#555', fontStyle: 'italic', margin: '3px 0 6px' }}>
                                 {item.caption}
@@ -5601,6 +5760,95 @@ export default function App() {
                             )
                           })}
                         </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'announcements' && (
+            <div className="admin-tab-content">
+              <div className="admin-content-header">
+                <div>
+                  <h1 className="admin-section-title">Announcements</h1>
+                  <p className="admin-section-desc">
+                    Add a title, description and images. While an announcement is active, the homepage oval and mobile banner link to it. Use Move to events to send only the title and images to the Event Gallery.
+                  </p>
+                </div>
+                <button
+                  onClick={openNewAnnouncementModal}
+                  className="admin-btn admin-btn-primary"
+                >
+                  <Plus size={15} />
+                  <span>Add Announcement</span>
+                </button>
+              </div>
+
+              {announcements.length === 0 ? (
+                <div className="admin-empty-state">
+                  <Radio size={40} color="#8c8278" style={{ marginBottom: '12px' }} />
+                  <h3>No Announcements Yet</h3>
+                  <p>Create an announcement with a title, description and images. It will appear from the homepage banner and oval.</p>
+                </div>
+              ) : (
+                <div className="admin-event-list">
+                  {announcements.map((item) => {
+                    const isMoved = item.status === 'moved'
+                    const images = Array.isArray(item.images) ? item.images : []
+                    return (
+                      <div key={item._id || item.id} className="admin-event-album">
+                        <div className="admin-event-album-head">
+                          <div>
+                            <h4 className="admin-media-title">{item.title || 'Untitled announcement'}</h4>
+                            <span className="admin-tag">{isMoved ? 'Moved to events' : 'Active — linked from banner & oval'}</span>
+                            {item.description && (
+                              <p style={{ fontSize: '13px', color: '#555', margin: '6px 0' }}>
+                                {item.description}
+                              </p>
+                            )}
+                            <p className="admin-media-caption">
+                              {images.length} {images.length === 1 ? 'image' : 'images'}
+                            </p>
+                          </div>
+                          <div className="admin-media-actions" style={{ padding: 0 }}>
+                            {!isMoved && (
+                              <>
+                                <button
+                                  onClick={() => openEditAnnouncementModal(item)}
+                                  className="admin-btn-action admin-btn-edit"
+                                >
+                                  <Edit3 size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => handleMoveAnnouncementToEvents(item)}
+                                  className="admin-btn-action admin-btn-edit"
+                                >
+                                  <Images size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                                  Move to events
+                                </button>
+                              </>
+                            )}
+                            <button
+                              onClick={() => handleDeleteAnnouncement(item._id || item.id, item.title)}
+                              className="admin-btn-action admin-btn-delete"
+                            >
+                              <Trash2 size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                        {images.length > 0 && (
+                          <div className="admin-event-thumbs">
+                            {images.map((src, idx) => (
+                              <div key={src || idx} className="admin-event-thumb">
+                                <img src={src} alt="" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )
                   })}
@@ -7259,6 +7507,107 @@ export default function App() {
                 >
                   <Upload size={15} />
                   <span>{uploadingImage ? 'Uploading…' : editingEvent ? 'Save Event' : 'Save Event'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showAnnouncementModal && (
+        <div className="admin-modal-overlay">
+          <div className="admin-modal">
+            <div className="admin-modal-header">
+              <h2>{editingAnnouncement ? 'Edit Announcement' : 'Add Announcement'}</h2>
+              <button
+                onClick={() => {
+                  setShowAnnouncementModal(false)
+                  setEditingAnnouncement(null)
+                }}
+                className="admin-modal-close"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAnnouncement}>
+              <div className="admin-form-group">
+                <label>Announcement Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={announcementForm.title}
+                  onChange={(e) => setAnnouncementForm({ ...announcementForm, title: e.target.value })}
+                  placeholder="e.g. Admissions Open 2026-27"
+                  className="admin-input"
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label>Description *</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={announcementForm.description || ''}
+                  onChange={(e) => setAnnouncementForm({ ...announcementForm, description: e.target.value })}
+                  placeholder="Write the announcement details visitors will read on the announcement page"
+                  className="admin-textarea"
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label>Images *</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleAnnouncementImageUpload}
+                  className="admin-file-input"
+                  disabled={uploadingImage}
+                />
+                <p className="admin-media-caption" style={{ marginTop: '8px' }}>
+                  Images show below the description on the announcement page, in the order uploaded. Click ✕ to remove one.
+                </p>
+                {announcementUploadProgress && <p className="admin-uploading-text">{announcementUploadProgress}</p>}
+                {(announcementForm.images || []).length > 0 && (
+                  <div className="admin-event-thumbs" style={{ marginTop: '12px' }}>
+                    {announcementForm.images.map((src, idx) => (
+                      <div key={src || idx} className="admin-event-thumb">
+                        <img src={src} alt="" />
+                        <button
+                          type="button"
+                          className="admin-img-remove-btn-corner"
+                          onClick={() => handleRemoveAnnouncementImage(idx)}
+                          title="Remove"
+                          aria-label="Remove image"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-modal-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAnnouncementModal(false)
+                    setEditingAnnouncement(null)
+                  }}
+                  className="admin-btn admin-btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="admin-btn admin-btn-primary"
+                  disabled={uploadingImage || !announcementForm.title.trim() || !announcementForm.description.trim() || !(announcementForm.images || []).length}
+                >
+                  <Upload size={15} />
+                  <span>{uploadingImage ? 'Uploading…' : editingAnnouncement ? 'Save Announcement' : 'Save Announcement'}</span>
                 </button>
               </div>
             </form>

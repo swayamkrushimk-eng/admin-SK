@@ -311,6 +311,59 @@ export async function deleteEventImage(id) {
   return resData
 }
 
+// ─── ANNOUNCEMENTS API ───────────────────────────────────────────────────
+export async function fetchAnnouncements() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/announcements`)
+    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`)
+    return await res.json()
+  } catch (err) {
+    console.warn('Backend API error for announcements:', err.message)
+    return []
+  }
+}
+
+export async function createAnnouncement(data) {
+  const res = await fetch(`${API_BASE_URL}/announcements`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  })
+  const resData = await res.json()
+  if (!res.ok) throw new Error(resData.error || 'Failed to add announcement')
+  return resData
+}
+
+export async function updateAnnouncement(id, data) {
+  const res = await fetch(`${API_BASE_URL}/announcements/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  })
+  const resData = await res.json()
+  if (!res.ok) throw new Error(resData.error || 'Failed to update announcement')
+  return resData
+}
+
+export async function deleteAnnouncement(id) {
+  const res = await fetch(`${API_BASE_URL}/announcements/${id}`, {
+    method: 'DELETE'
+  })
+  const resData = await res.json()
+  if (!res.ok) throw new Error(resData.error || 'Failed to delete announcement')
+  return resData
+}
+
+export async function moveAnnouncementToEvents(id) {
+  const res = await fetch(`${API_BASE_URL}/announcements/${id}/move-to-events`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  })
+  const resData = await res.json()
+  if (!res.ok) throw new Error(resData.error || 'Failed to move announcement to events')
+  return resData
+}
+
 // ─── FAQS API ──────────────────────────────────────────────────────────────
 export async function fetchFaqs() {
   try {
