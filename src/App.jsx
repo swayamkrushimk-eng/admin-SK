@@ -2848,7 +2848,7 @@ export default function App() {
       title: item.title || '',
       caption: item.caption || '',
       media: getEventMedia(item),
-      order: item.order || 0
+      order: Number.isFinite(Number(item.order)) ? Number(item.order) : 0
     })
     setShowEventModal(true)
   }
@@ -2881,7 +2881,7 @@ export default function App() {
         title: album.title || '',
         caption: album.caption || '',
         media: nextMedia,
-        order: album.order || 0
+        order: Number.isFinite(Number(album.order)) ? Number(album.order) : 0
       })
       setEventImages((prev) => prev.map((item) => (item._id === id || item.id === id ? updated : item)))
       showNotification('File removed')
@@ -2904,7 +2904,12 @@ export default function App() {
     }
     try {
       const caption = (eventImageForm.caption || '').trim()
-      const payload = { title, caption, media, order: eventImageForm.order || 0 }
+      const payload = {
+        title,
+        caption,
+        media,
+        order: Number.isFinite(Number(eventImageForm.order)) ? Number(eventImageForm.order) : 0
+      }
       if (editingEvent?._id || editingEvent?.id) {
         await updateEventImage(editingEvent._id || editingEvent.id, payload)
         showNotification('Event gallery updated')
@@ -3047,7 +3052,13 @@ export default function App() {
       )
       const refreshedEvents = await fetchEventImages()
       if (Array.isArray(refreshedEvents)) {
-        setEventImages(refreshedEvents)
+        setEventImages(
+          [...refreshedEvents].sort(
+            (a, b) =>
+              (Number.isFinite(Number(a.order)) ? Number(a.order) : 0) -
+              (Number.isFinite(Number(b.order)) ? Number(b.order) : 0)
+          )
+        )
       }
       setJustMovedEventId(movedId || null)
       showNotification(`"${item.title}" moved to events`)
