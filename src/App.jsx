@@ -107,6 +107,7 @@ import {
   deleteMediaBuzz
 } from './services/api'
 import TiptapEditor from './components/TiptapEditor'
+import { mergeEditorTextIntoLayout } from './utils/mergeArticleHtml'
 import CircleCropModal from './components/CircleCropModal'
 import defaultCircleLeft from './assets/images/circle-left.jpg'
 import defaultCircleCenter from './assets/images/circle-facilitator.jpg'
@@ -2187,20 +2188,9 @@ export default function App() {
       const customPoster = isVideoType && articleForm.videoPosterUrl && articleForm.videoPosterUrl.trim().length > 5 ? articleForm.videoPosterUrl.trim() : ''
       const finalThumbnailUrl = isVideoType ? (articleForm.videoThumbnailUrl?.trim() || generatedThumb || '') : ''
 
-      // Synchronize image/video captions and ensure no user-uploaded media is lost.
-      // The rich-text editor unwraps and moves placed figures. A caption edit must
-      // keep the article HTML that was loaded, and only update caption text.
-      let finalContentHtml = articleForm.contentHtml || ''
+      // The editor rewrites placed figures. Keep the stored layout and apply only the wording change.
       const loadedHtml = loadedArticleHtmlRef.current || ''
-      if (loadedHtml) {
-        const mediaOrder = (html) => [...String(html).matchAll(/src=["']([^"']+)["']/g)]
-          .map((m) => m[1].split('/').pop())
-          .join('|')
-        const figureSig = (html) => (String(html).match(/article-inline-figure[^"']*/g) || []).join('|')
-        if (mediaOrder(finalContentHtml) !== mediaOrder(loadedHtml) || figureSig(finalContentHtml) !== figureSig(loadedHtml)) {
-          finalContentHtml = loadedHtml
-        }
-      }
+      let finalContentHtml = mergeEditorTextIntoLayout(loadedHtml, articleForm.contentHtml || '')
       const cleanedImages = []
       const pushUniqueMedia = (entry) => {
         if (!entry?.url) return
@@ -2442,6 +2432,16 @@ export default function App() {
       if (!isVideoType && placedBodyVideo && articleForm.videoUrl) {
         const videoStem = articleForm.videoUrl.split('/').pop().replace(/\.(mp4|webm|mov|m4v).*$/i, '')
         if (videoStem && rawCoverUrl.includes(videoStem)) rawCoverUrl = ''
+      }
+
+      if (finalContentHtml) {
+        const paraDoc = document.createElement('div')
+        paraDoc.innerHTML = finalContentHtml.replace(/<figcaption[\s\S]*?<\/figcaption>/gi, '')
+        paraDoc.querySelectorAll('figure, img, video, iframe, hr').forEach((el) => el.remove())
+        const extracted = Array.from(paraDoc.querySelectorAll('p, blockquote, h1, h2, h3, li'))
+          .map((el) => el.textContent.trim())
+          .filter((text) => text.length > 0)
+        if (extracted.length > 0) finalParagraphs = extracted
       }
 
       const cleanedPayload = {
